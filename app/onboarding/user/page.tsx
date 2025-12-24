@@ -1,33 +1,42 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/lib/auth/useSession";
-import { type ProviderServiceKey } from "@/lib/auth/roles";
 
-const SERVICES: Array<{ key: ProviderServiceKey; label: string }> = [
-  { key: "babysitter", label: "Babysitter" },
-  { key: "eldercare", label: "Elder-care" },
-];
-
-export default function ProviderOnboardingPage() {
+export default function UserOnboardingPage() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
-  const { loading, user, metadata } = useSession();
+  const { loading, user, role, metadata } = useSession();
 
   const [fullName, setFullName] = useState<string>(metadata.full_name ?? "");
   const [city, setCity] = useState<string>(metadata.city ?? "Bengaluru");
-  const [selected, setSelected] = useState<ProviderServiceKey[]>(
-    metadata.provider_services ?? ["babysitter"]
-  );
-
   const [busy, setBusy] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!loading && !user) {
-    router.replace("/login?role=provider");
-  }
+  useEffect(() => {
+    if (loading) return;
+
+    if (!user) {
+      router.replace("/login?role=user");
+      return;
+    }
+
+    if (role === "provider") {
+      router.replace("/onboarding/provider");
+      return;
+    }
+
+    if (role === "admin") {
+      router.replace("/admin");
+      return;
+    }
+
+    if (metadata.user_onboarded) {
+      router.replace("/user");
+    }
+  }, [loading, metadata.user_onboarded, role, router, user]);
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-white via-white to-sky-50">
@@ -36,10 +45,8 @@ export default function ProviderOnboardingPage() {
           <div className="flex items-center gap-2">
             <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-sky-500 to-emerald-500 shadow-sm" />
             <div className="leading-tight">
-              <div className="text-sm font-semibold tracking-tight text-slate-900">
-                ReachOut
-              </div>
-              <div className="text-xs text-slate-500">Provider onboarding</div>
+              <div className="text-sm font-semibold tracking-tight text-slate-900">ReachOut</div>
+              <div className="text-xs text-slate-500">User onboarding</div>
             </div>
           </div>
 
@@ -56,18 +63,13 @@ export default function ProviderOnboardingPage() {
       <main className="mx-auto max-w-2xl px-6 pb-16 pt-10">
         {!supabase ? (
           <div className="rounded-[2rem] border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900 shadow-sm">
-            Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and
-            NEXT_PUBLIC_SUPABASE_ANON_KEY to enable onboarding.
+            Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to
+            enable onboarding.
           </div>
         ) : (
           <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="text-lg font-semibold text-slate-900">
-              Create your provider profile
-            </div>
-            <div className="mt-1 text-sm text-slate-600">
-              KYC verification will be added later. (For now we store status as
-              <span className="font-semibold"> pending</span>.)
-            </div>
+            <div className="text-lg font-semibold text-slate-900">Set up your profile</div>
+            <div className="mt-1 text-sm text-slate-600">We'll use this for bookings and receipts.</div>
 
             {error ? (
               <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -77,9 +79,7 @@ export default function ProviderOnboardingPage() {
 
             <div className="mt-5 grid gap-4">
               <div>
-                <label className="text-xs font-medium text-slate-600">
-                  Full name
-                </label>
+                <label className="text-xs font-medium text-slate-600">Full name</label>
                 <input
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
@@ -98,58 +98,19 @@ export default function ProviderOnboardingPage() {
                 />
               </div>
 
-              <div>
-                <div className="text-xs font-medium text-slate-600">
-                  Select skills (Phase 1)
-                </div>
-                <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {SERVICES.map((s) => {
-                    const active = selected.includes(s.key);
-                    return (
-                      <button
-                        key={s.key}
-                        type="button"
-                        onClick={() => {
-                          setSelected((prev) =>
-                            prev.includes(s.key)
-                              ? prev.filter((x) => x !== s.key)
-                              : [...prev, s.key]
-                          );
-                        }}
-                        className={[
-                          "rounded-3xl border p-4 text-left shadow-sm transition",
-                          active
-                            ? "border-emerald-200 bg-emerald-50"
-                            : "border-slate-200 bg-white hover:bg-slate-50",
-                        ].join(" ")}
-                      >
-                        <div className="text-sm font-semibold text-slate-900">
-                          {s.label}
-                        </div>
-                        <div className="mt-1 text-xs text-slate-500">
-                          Tap to {active ? "remove" : "add"}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <button
                 type="button"
-                disabled={busy || fullName.trim().length < 2 || selected.length === 0}
+                disabled={busy || fullName.trim().length < 2}
                 onClick={async () => {
                   setBusy(true);
                   setError(null);
 
                   const { error: e } = await supabase.auth.updateUser({
                     data: {
-                      role: "provider",
+                      role: "user",
                       full_name: fullName.trim(),
                       city: city.trim(),
-                      provider_services: selected,
-                      provider_onboarded: true,
-                      kyc_status: "pending",
+                      user_onboarded: true,
                     },
                   });
 
@@ -160,11 +121,11 @@ export default function ProviderOnboardingPage() {
                     return;
                   }
 
-                  router.replace("/provider");
+                  router.replace("/user");
                 }}
                 className="inline-flex items-center justify-center rounded-2xl bg-gradient-to-br from-sky-600 to-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:brightness-105 disabled:opacity-60"
               >
-                {busy ? "Saving..." : "Continue to Provider App"}
+                {busy ? "Saving..." : "Continue to User App"}
               </button>
             </div>
           </div>

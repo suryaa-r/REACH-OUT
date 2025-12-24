@@ -38,9 +38,7 @@ export function useSession(): UseSessionState {
       .getSession()
       .then(({ data }) => {
         if (!mounted) return;
-        console.log(
-          `[useSession] getSession. session: ${JSON.stringify(data?.session ?? null)}`
-        );
+        console.log(`[useSession] getSession. session: ${JSON.stringify(data?.session ?? null)}`);
         setSession(data.session ?? null);
         setLoading(false);
       })
@@ -52,9 +50,7 @@ export function useSession(): UseSessionState {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       console.log(
-        `[useSession] onAuthStateChange. event: ${_event} session: ${JSON.stringify(
-          next ?? null
-        )}`
+        `[useSession] onAuthStateChange. event: ${_event} session: ${JSON.stringify(next ?? null)}`
       );
       setSession(next);
       setLoading(false);
@@ -88,43 +84,36 @@ export function useRequireRole(requiredRole: AuthRole): {
 
     // If Supabase isn't configured yet, send to login (it will show setup instructions).
     if (!supabase) {
-      console.log(
-        `[useRequireRole] supabase not configured. requiredRole: ${requiredRole}`
-      );
       router.replace(`/login?role=${requiredRole}`);
       return;
     }
 
     if (!user) {
-      console.log(
-        `[useRequireRole] user not found. requiredRole: ${requiredRole}`
-      );
       router.replace(`/login?role=${requiredRole}`);
+      return;
+    }
+
+    // Admin has no onboarding flow in this app.
+    if (requiredRole === "admin") {
+      if (role !== "admin") router.replace("/login?role=admin");
       return;
     }
 
     // If role not set yet, send to onboarding for that role.
     if (!role) {
-      console.log(
-        `[useRequireRole] role not set. user: ${user.id} requiredRole: ${requiredRole}`
-      );
-      router.replace(
-        requiredRole === "provider" ? "/onboarding/provider" : "/onboarding/user"
-      );
+      router.replace(requiredRole === "provider" ? "/onboarding/provider" : "/onboarding/user");
       return;
     }
 
     // Prevent cross-app access
     if (role !== requiredRole) {
-      router.replace(role === "provider" ? "/provider" : "/user");
+      router.replace(role === "provider" ? "/provider" : role === "admin" ? "/admin" : "/user");
       return;
     }
 
     // Ensure onboarding is complete for that role
     if (!isOnboardedForRole(user, requiredRole)) {
-      router.replace(
-        requiredRole === "provider" ? "/onboarding/provider" : "/onboarding/user"
-      );
+      router.replace(requiredRole === "provider" ? "/onboarding/provider" : "/onboarding/user");
     }
   }, [loading, user, role, requiredRole, router, supabase]);
 
